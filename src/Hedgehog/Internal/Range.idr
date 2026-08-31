@@ -263,7 +263,7 @@ linearFracFrom :
      {auto _ : Ord a}
   -> {auto _ : Fractional a}
   -> {auto _ : Neg a}
-  -> (origin,lower,uppder : a) -> Range a
+  -> (origin,lower,upper : a) -> Range a
 linearFracFrom = scaled scaleLinearFrac
 
 ||| Construct a range which is scaled relative to the size parameter and uses
