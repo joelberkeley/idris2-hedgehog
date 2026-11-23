@@ -51,14 +51,18 @@ data Progress = Running | Shrinking FailureReport
 ||| In the case of a failure it provides the seed used for the test, the
 ||| number of shrinks, and the execution log.
 public export
-data Result = Failed FailureReport | OK
+data Result =
+    Failed FailureReport
+  | OK
+  | Skipped (Maybe String)
 
 %runElab derive "Result" [Show,Eq]
 
 public export
 isFailure : Result -> Bool
-isFailure (Failed _) = True
-isFailure OK         = False
+isFailure (Failed _)  = True
+isFailure OK          = False
+isFailure (Skipped _) = False
 
 public export
 isSuccess : Result -> Bool
@@ -95,6 +99,7 @@ record Summary where
   waiting : PropertyCount
   running : PropertyCount
   failed  : PropertyCount
+  skipped : PropertyCount
   ok      : PropertyCount
 
 %runElab derive "Summary" [Show,Eq,Semigroup,Monoid]
@@ -116,16 +121,17 @@ Monoid ColumnWidth where
 ||| Construct a summary from a single result.
 export
 fromResult : Result -> Summary
-fromResult (Failed _) = { failed := 1} neutral
-fromResult OK         = { ok := 1} neutral
+fromResult (Failed _)  = { failed := 1} neutral
+fromResult (Skipped _) = { skipped := 1} neutral
+fromResult OK          = { ok := 1} neutral
 
 export
 summaryCompleted : Summary -> PropertyCount
-summaryCompleted (MkSummary _ _ x3 x4) = x3 + x4
+summaryCompleted (MkSummary _ _ x3 x4 x5) = x3 + x4 + x5
 
 export
 summaryTotal : Summary -> PropertyCount
-summaryTotal (MkSummary x1 x2 x3 x4) = x1 + x2 + x3 + x4
+summaryTotal (MkSummary x1 x2 x3 x4 x5) = x1 + x2 + x3 + x4 + x5
 
 export
 takeAnnotation : Lazy Log -> Maybe $ Lazy FailedAnnotation
@@ -181,6 +187,8 @@ data Markup =
   | ShrinkingHeader
   | FailedIcon
   | FailedText
+  | SkippedIcon
+  | SkippedText
   | SuccessIcon
   | SuccessText
   | CoverageIcon
@@ -477,6 +485,13 @@ parameters {opts : LayoutOpts} (useColor : UseColor)
         ] ++
         coverage tests cov ++
         failureReport name tests failure
+
+      Skipped reason =>
+        vsep $
+        [ icon SkippedIcon '-' . markup SkippedText $
+          ppName name <++> line "skipped \{testCount tests}."
+        ] ++
+        coverage tests cov  -- todo correct? what's this do?
 
       OK =>
         vsep $
