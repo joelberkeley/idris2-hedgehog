@@ -129,13 +129,13 @@ checkTerm :
   -> {auto _ : Monad m}
   -> Terminal m
   -> UseColor
-  -> Bool
+  -> Config
   -> Maybe PropertyName
   -> Maybe Size
   -> StdGen
   -> Property
   -> m (Report Result)
-checkTerm term color reportTimings name si se prop = do
+checkTerm term color c name si se prop = do
   start <- currentTime
   result <- checkReport {m} prop.config si se prop.test $
     \prog =>
@@ -145,7 +145,7 @@ checkTerm term color reportTimings name si se prop = do
                Running     => putTmp term ppprog
                Shrinking _ => putTmp term ppprog
   end <- currentTime
-  let elapsed = if reportTimings then Just $ start - end else Nothing
+  let elapsed = if c.timeTests then Just $ start - end else Nothing
   putOut term (renderResult color name result elapsed)
   pure result
 
@@ -156,12 +156,16 @@ checkWith :
   -> {auto _ : Monad m}
   -> Terminal m
   -> UseColor
-  -> Bool
+  -> Config
   -> Maybe PropertyName
   -> Property
   -> m (Report Result)
-checkWith term color reportTimings name prop =
-  initSeed >>= \se => checkTerm term color reportTimings name Nothing se prop
+checkWith term color c name prop =
+  initSeed >>= \se => checkTerm term color c name Nothing se prop
+
+export
+defaultConfig : Config
+defaultConfig = init
 
 ||| Check a property.
 export
@@ -171,13 +175,14 @@ checkNamed :
   -> {auto _ : HasTerminal m}
   -> {auto _ : Timed m}
   -> {auto _ : Monad m}
+  -> {default defaultConfig c : Config}
   -> PropertyName
   -> Property
   -> m Bool
 checkNamed name prop = do
   color <- detectColor
   term  <- console
-  rep   <- checkWith term color ?reportTimings3 (Just name) prop
+  rep   <- checkWith term color c (Just name) prop
   pure $ rep.status == OK
 
 ||| Check a property.
@@ -188,12 +193,13 @@ check :
   -> {auto _ : HasTerminal m}
   -> {auto _ : Timed m}
   -> {auto _ : Monad m}
+  -> {default defaultConfig c : Config}
   -> Property
   -> m Bool
 check prop = do
   color <- detectColor
   term  <- console
-  rep   <- checkWith term color ?reportTimings0 Nothing prop
+  rep   <- checkWith term color c Nothing prop
   pure $ rep.status == OK
 
 ||| Check a property using a specific size and seed.
@@ -203,6 +209,7 @@ recheck :
   -> {auto _ : HasTerminal m}
   -> {auto _ : Timed m}
   -> {auto _ : Monad m}
+  -> {default defaultConfig c : Config}
   -> Size
   -> StdGen
   -> Property
@@ -211,7 +218,7 @@ recheck si se prop = do
   color <- detectColor
   term  <- console
   let prop = noVerifiedTermination $ withTests 1 prop
-  _     <- checkTerm term color ?reportTimings1 Nothing (Just si) se prop
+  _     <- checkTerm term color c Nothing (Just si) se prop
   pure ()
 
 checkGroupWith :
@@ -221,16 +228,16 @@ checkGroupWith :
   -> {auto _ : Monad m}
   -> Terminal m
   -> UseColor
-  -> Bool
+  -> Config
   -> List (PropertyName, Property)
   -> m Summary
-checkGroupWith term color reportTimings = run neutral
+checkGroupWith term color c = run neutral
 
   where
     run : Summary -> List (PropertyName, Property) -> m Summary
     run s [] = pure s
     run s ((pn,p) :: ps) = do
-      rep  <- checkWith term color reportTimings (Just pn) p
+      rep  <- checkWith term color c (Just pn) p
       run (s <+> fromResult rep.status) ps
 
 export
@@ -240,14 +247,14 @@ checkGroup :
   -> {auto _ : HasConfig m}
   -> {auto _ : HasTerminal m}
   -> {auto _ : Monad m}
-  -> Bool
+  -> Config
   -> Group
   -> m Bool
-checkGroup reportTimings (MkGroup group props) = do
+checkGroup c (MkGroup group props) = do
   term    <- console
   putOut term $ "━━━ " ++ unTag group ++ " ━━━\n"
   color   <- detectColor
-  summary <- checkGroupWith term color reportTimings props
+  summary <- checkGroupWith term color c props
   putOut term (renderSummary color summary)
   pure $ summary.failed == 0
 
@@ -286,7 +293,7 @@ test gs = do
      else
        let gs2 := map (applyConfig c) gs
         in do
-             res <- foldlM (\b,g => map (b &&) (checkGroup @{%search} @{HasIO} c.timeTests g)) True gs2
+             res <- foldlM (\b,g => map (b &&) (checkGroup @{%search} @{HasIO} c g)) True gs2
              if res
                 then exitSuccess
                 else putStrLn "\n\nSome tests failed" >> exitFailure
