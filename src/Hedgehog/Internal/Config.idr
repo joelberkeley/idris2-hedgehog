@@ -33,8 +33,8 @@ data Verbosity = Quiet | Normal
 public export
 interface HasConfig m where
   constructor MkHasConfig
-  detectColor         : m UseColor
-  detectVerbosity     : m Verbosity
+  detectColor     : m UseColor
+  detectVerbosity : m Verbosity
 
 export
 resolveColor : HasConfig m => Applicative m => Maybe UseColor -> m UseColor
@@ -66,5 +66,5 @@ export %defaulthint
 DefaultConfig : Applicative m => HasConfig m
 DefaultConfig = D where
   [D] HasConfig m where
-    detectColor         = pure DisableColor
-    detectVerbosity     = pure Normal
+    detectColor     = pure DisableColor
+    detectVerbosity = pure Normal
